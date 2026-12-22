@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'">
+  <title>Quota Deck Settings</title>
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="settings.css">
+</head>
+<body>
+  <form id="form">
+    <div class="content">
+      <header>
+        <svg class="logo" viewBox="0 0 21 23" aria-hidden="true">
+          <rect x="0" y="9" width="5" height="14" rx="2" fill="#539bff"/><rect x="8" y="0" width="5" height="23" rx="2" fill="#f18c62"/><rect x="16" y="4" width="5" height="19" rx="2" fill="#ae8aff"/>
+        </svg>
+        <h1>Quota Deck</h1><span class="crumb">/&ensp;Settings</span>
+      </header>
+
+      <h2 id="appearance">Appearance</h2>
+      <section class="card appearance" aria-labelledby="appearance">
+        <div class="line"><span id="theme-label" class="label">Theme</span>
+          <div class="segments" role="radiogroup" aria-labelledby="theme-label">
+            <label><input type="radio" name="theme" value="system"><span>System</span></label>
+            <label><input type="radio" name="theme" value="light"><span>Light</span></label>
+            <label><input type="radio" name="theme" value="dark"><span>Dark</span></label>
+          </div>
+        </div>
+        <div class="line"><span id="show-label" class="label">Show</span>
+          <div class="segments" role="radiogroup" aria-labelledby="show-label">
+            <label><input type="radio" name="show" value="remaining"><span>Remaining</span></label>
+            <label><input type="radio" name="show" value="used"><span>Used</span></label>
+          </div>
+        </div>
+        <div class="line"><label class="label" for="backgroundOpacity">Background opacity</label>
+          <input type="range" id="backgroundOpacity" name="backgroundOpacity" min="0" max="100" step="1"><output for="backgroundOpacity"></output>
+        </div>
+        <div class="line"><label class="label" for="windowOpacity">Window opacity</label>
+          <input type="range" id="windowOpacity" name="windowOpacity" min="20" max="100" step="1"><output for="windowOpacity"></output>
+        </div>
+      </section>
+
+      <h2 id="behavior">Window behavior</h2>
+      <section class="card behavior" aria-labelledby="behavior">
+        <label class="toggle"><span><b>Always on top</b><small>Keep the widget above other windows.</small></span><input type="checkbox" role="switch" name="alwaysOnTop"></label>
+        <label class="toggle"><span><b>Snap to screen edges</b><small>Snap within 12 px of the work area. Hold Shift to bypass.</small></span><input type="checkbox" role="switch" name="snap"></label>
+        <label class="toggle"><span><b>Click-through</b><small id="click-through-note">Use the tray menu to restore mouse input.</small></span><input type="checkbox" role="switch" name="clickThrough"></label>
+        <label class="toggle"><span><b>Fade in on hover</b><small>Show the widget at full opacity while pointing at it.</small></span><input type="checkbox" role="switch" name="fadeOnHover"></label>
+      </section>
+
+      <h2 id="colors">Agent colors</h2>
+      <section class="card colors" aria-labelledby="colors" id="swatches"></section>
+    </div>
+
+    <footer>
+      <button type="button" id="reset" class="link">Reset defaults</button>
+      <button type="button" id="cancel" class="button">Cancel</button>
+      <button type="submit" id="apply" class="button primary">Apply</button>
+    </footer>
+  </form>
+
+  <div id="picker" class="picker" popover role="dialog" aria-labelledby="picker-title">
+    <h3 id="picker-title"></h3>
+    <div class="picker-line">
+      <input type="color" id="picker-color" aria-label="Color">
+      <input type="text" id="picker-hex" aria-label="HEX color" maxlength="7" spellcheck="false" autocomplete="off" aria-describedby="picker-error">
+    </div>
+    <p id="picker-error" role="alert"></p>
+    <div class="picker-line"><button type="button" id="picker-reset" class="link">Reset color</button><button type="button" id="picker-done" class="button">Done</button></div>
+  </div>
+  <script src="settings.js"></script>
+</body>
+</html>

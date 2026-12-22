@@ -1,0 +1,19 @@
+:root {
+  color-scheme: dark;
+  --board: #10151e; --panel-rgb: 26 33 46; --text: #f1f5fc; --muted: #adbbce; --line: #334054;
+  --good: #74e6c2; --warn: #ffd078; --low: #ff938e; --on-accent: #10151e; --hover: rgb(173 187 206 / 14%);
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --board: #e9eef5; --panel-rgb: 255 255 255; --text: #152338; --muted: #506178; --line: #e0e7f0;
+    --good: #00755e; --warn: #945900; --low: #bd3535; --on-accent: #ffffff; --hover: rgb(80 97 120 / 12%);
+  }
+}
+* { box-sizing: border-box; margin: 0; }
+body {
+  font-family: "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; color: var(--text);
+  user-select: none; cursor: default; overflow: hidden;
+}
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }

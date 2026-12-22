@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'">
+  <title>Quota Deck</title>
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="widget.css">
+</head>
+<body>
+  <main id="panel" class="panel">
+    <span id="header" class="at heading col-name"></span>
+    <span class="at heading strong col-five">5H</span>
+    <span class="at heading strong col-week">7D</span>
+    <div id="rows"></div>
+    <footer id="footer" class="footer">
+      <span id="updated" class="at small" role="status"></span>
+      <button id="refresh" class="icon" type="button" title="Refresh" aria-label="Refresh">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0 -2 8 M20 4v6h-6"/></svg>
+      </button>
+      <button id="compact" class="icon" type="button" title="Compact" aria-label="Compact">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10h6V4m-6 0 6 6m10 4h-6v6m6 0-6-6"/></svg>
+      </button>
+      <button id="settings" class="icon" type="button" title="Settings" aria-label="Settings">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M10 2h4l.7 2.6 2.1 1.2 2.6-.6 2 3.5-1.9 2v2.6l1.9 2-2 3.5-2.6-.6-2.1 1.2L14 22h-4l-.7-2.6-2.1-1.2-2.6.6-2-3.5 1.9-2v-2.6l-1.9-2 2-3.5 2.6.6 2.1-1.2Z"/></svg>
+      </button>
+    </footer>
+  </main>
+  <script src="widget.js"></script>
+</body>
+</html>

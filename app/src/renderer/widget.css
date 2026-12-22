@@ -1,0 +1,62 @@
+/* Coordinates follow the SVG sources, measured from the panel's top-left corner. */
+html, body { background: transparent; height: 100%; }
+.panel {
+  --background-alpha: .85; --window-alpha: 1;
+  position: relative; width: 634px; border-radius: 20px;
+  background: rgb(var(--panel-rgb) / var(--background-alpha)); opacity: var(--window-alpha);
+  transition: opacity 140ms ease, background-color 140ms ease;
+}
+.panel.fades:hover { background: rgb(var(--panel-rgb)); opacity: 1; }
+
+/* --y is the text baseline. 1.079em is the ascent of Segoe UI, 1.33 its natural line height. */
+.at { position: absolute; top: calc(var(--y) * 1px - 1.079em); line-height: 1.33; white-space: nowrap; }
+.heading { --y: 36; font-size: 15px; font-weight: 600; color: var(--muted); }
+.strong { font-weight: 700; }
+.small { font-size: 14px; color: var(--muted); }
+.col-name { left: 22px; }
+.col-five { left: 218px; }
+.col-week { left: 425px; }
+
+.row { position: absolute; left: 0; right: 0; height: 76px; }
+.row::before { content: ""; position: absolute; left: 20px; right: 20px; top: 0; height: 1px; background: var(--line); }
+.agent-mark { position: absolute; left: 22px; top: 26px; width: 4px; height: 18px; border-radius: 2px; }
+.name { --y: 40; left: 36px; font-size: 19px; font-weight: 600; }
+.scope { --y: 62; left: 36px; max-width: 176px; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+button.scope:hover { color: var(--text); text-decoration: underline; }
+.cell { position: absolute; top: 0; width: 172px; height: 76px; }
+.cell-0 { left: 218px; }
+.cell-1 { left: 425px; }
+.figure { --y: 40; left: 0; font-size: 21px; font-weight: 700; }
+.figure.message { font-size: 15px; font-weight: 600; color: var(--muted); }
+.reset { --y: 40; left: 66px; }
+.good { color: var(--good); } .warn { color: var(--warn); } .low { color: var(--low); } .none { color: var(--muted); }
+.track { position: absolute; left: 0; top: 55px; width: 172px; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.fill { height: 100%; border-radius: 3px; background: currentColor; }
+.tick { position: absolute; top: 51px; width: 2px; height: 14px; border-radius: 1px; background: var(--text); }
+
+.footer { position: absolute; left: 0; right: 0; bottom: 0; height: 55px; }
+.footer .small { --y: 30; left: 22px; }
+.icon { position: absolute; top: 7px; width: 40px; height: 40px; border-radius: 10px; color: var(--muted); }
+.icon:hover, .icon:focus-visible { background: var(--hover); }
+.icon:focus-visible { outline-offset: -2px; }
+.icon svg { display: block; width: 24px; height: 24px; margin: 8px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#refresh { left: 466px; } #compact { left: 506px; } #settings { left: 546px; }
+#refresh[aria-disabled="true"] { cursor: default; }
+#refresh[aria-disabled="true"] svg { animation: spin 900ms linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.compact { width: 290px; }
+.compact .col-five { left: 144px; } .compact .col-week { left: 214px; }
+.compact .row { height: 44px; }
+.compact .agent-mark { top: 13px; }
+.compact .name { --y: 27; font-size: 15px; max-width: 104px; overflow: hidden; text-overflow: ellipsis; }
+.compact .cell { height: 44px; width: 66px; }
+.compact .cell-0 { left: 144px; } .compact .cell-1 { left: 214px; }
+.compact .figure { --y: 27; font-size: 17px; }
+.compact .figure.message, .compact .figure.pending { font-size: 14px; }
+.compact .scope, .compact .reset, .compact .track, .compact .tick, .compact .footer { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .panel { transition: none; }
+  #refresh[aria-disabled="true"] svg { animation: none; }
+}

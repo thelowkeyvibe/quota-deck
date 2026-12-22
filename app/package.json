@@ -1,0 +1,19 @@
+{
+  "name": "quota-deck",
+  "productName": "Quota Deck",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Desktop widget that compares 5-hour and weekly allowances across AI coding agents",
+  "main": "src/main/index.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test --experimental-test-coverage \"--test-coverage-include=src/core/**\" \"--test-coverage-include=src/providers/**\" \"test/*.test.js\"",
+    "e2e": "node test/e2e.js",
+    "build": "electron-packager . \"Quota Deck\" --platform=win32 --arch=x64 --out=dist --overwrite --asar --icon=assets/icon.ico --ignore=\"^/(test|scripts|dist)\""
+  },
+  "devDependencies": {
+    "@electron/packager": "20.3.1",
+    "electron": "45.8.2",
+    "playwright-core": "1.66.1"
+  }
+}
