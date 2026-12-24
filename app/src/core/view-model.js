@@ -1,6 +1,7 @@
 'use strict';
 
 const { AGENTS } = require('./agents');
+const { panelColors } = require('./panel-colors');
 const quota = require('./quota');
 
 const STALE_AFTER_MS = 15 * 60_000;
@@ -27,8 +28,13 @@ const PACE_TEXT = Object.freeze({
 
 const EMPTY_CELL = Object.freeze({ text: '—', level: 'none', reset: '', fill: null, tick: null });
 
+/** Agents whose row has its own refresh button. */
+const CAN_REFRESH = Object.freeze(['codex']);
+
+/** Figures kept from an earlier run count as old until the first check confirms the account. */
 function isStale(snapshot, now) {
-  return snapshot.failed || now - snapshot.data.fetchedAt > STALE_AFTER_MS;
+  const unconfirmed = snapshot.status === 'loading' && !snapshot.manual;
+  return snapshot.failed || unconfirmed || now - snapshot.data.fetchedAt > STALE_AFTER_MS;
 }
 
 /** Picks the quota group to show. Groups are never combined. */
@@ -80,8 +86,8 @@ function buildCell({ spec, agent, group, snapshot, show, now }) {
   };
 }
 
-function messageRow(base, message, detail) {
-  return { ...base, message, cells: WINDOWS.map(() => ({ ...EMPTY_CELL, title: detail || message })) };
+function messageRow(base, message, detail, hint = '') {
+  return { ...base, message, hint, cells: WINDOWS.map(() => ({ ...EMPTY_CELL, title: detail || message })) };
 }
 
 function buildRow(agent, snapshot, settings, now) {
@@ -93,10 +99,15 @@ function buildRow(agent, snapshot, settings, now) {
     color: settings.colors[agent.id],
     canChooseGroup: false,
     message: null,
+    hint: '',
+    refresh: null,
   };
   const { data, status, detail } = snapshot;
+  const message = snapshot.message || MESSAGES[status];
+  if (CAN_REFRESH.includes(agent.id)) base.refresh = { busy: snapshot.refreshing, needed: Boolean(MESSAGES[status]) };
   if (MESSAGES[status] && (status !== 'unavailable' || !data)) {
-    return messageRow(base, MESSAGES[status], detail);
+    if (base.refresh?.busy) return messageRow(base, 'Checking…', detail);
+    return messageRow(base, message, detail, snapshot.hint);
   }
   if (!data) return messageRow(base, '…', 'Loading');
 
@@ -105,12 +116,14 @@ function buildRow(agent, snapshot, settings, now) {
   if (!group) {
     return messageRow({ ...base, canChooseGroup, scope: 'Select group' }, 'Select group', 'Choose a model group from this row or the tray menu');
   }
+  const failure = snapshot.failed && snapshot.message ? snapshot.message : null;
+  const explain = (cell) => (failure ? { ...cell, title: `${cell.title}\n${detail}` } : cell);
   return {
     ...base,
     canChooseGroup,
-    scope: group.label,
+    scope: failure ? `${failure} · older value` : group.label,
     shortName: group.shortLabel ? `${agent.shortName} · ${group.shortLabel}` : agent.shortName,
-    cells: WINDOWS.map((spec) => buildCell({ spec, agent, group, snapshot, show: settings.show, now })),
+    cells: WINDOWS.map((spec) => explain(buildCell({ spec, agent, group, snapshot, show: settings.show, now }))),
   };
 }
 
@@ -133,6 +146,7 @@ function buildViewModel({ settings, snapshots, now }) {
     header: settings.show === 'used' ? 'Used' : 'Remaining',
     backgroundOpacity: settings.backgroundOpacity / 100,
     windowOpacity: settings.windowOpacity / 100,
+    panelColors: panelColors(settings.backgroundColor),
     fadeOnHover: settings.fadeOnHover && !settings.clickThrough,
     rows: agents.map((agent) => buildRow(agent, snapshots[agent.id], settings, now)),
     footer: buildFooter(agents, snapshots, now),

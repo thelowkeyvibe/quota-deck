@@ -3,7 +3,7 @@ html, body { background: transparent; height: 100%; }
 .panel {
   --background-alpha: .85; --window-alpha: 1;
   position: relative; width: 634px; border-radius: 20px;
-  background: rgb(var(--panel-rgb) / var(--background-alpha)); opacity: var(--window-alpha);
+  background: rgb(var(--panel-rgb) / var(--background-alpha)); color: var(--text); opacity: var(--window-alpha);
   transition: opacity 140ms ease, background-color 140ms ease;
 }
 .panel.fades:hover { background: rgb(var(--panel-rgb)); opacity: 1; }
@@ -34,6 +34,13 @@ button.scope:hover { color: var(--text); text-decoration: underline; }
 .fill { height: 100%; border-radius: 3px; background: currentColor; }
 .tick { position: absolute; top: 51px; width: 2px; height: 14px; border-radius: 1px; background: var(--text); }
 
+.hint { --y: 62; left: 218px; max-width: 394px; overflow: hidden; text-overflow: ellipsis; }
+.has-hint .track { display: none; }
+.row-refresh { position: absolute; left: 180px; top: 19px; width: 28px; height: 28px; border-radius: 8px; color: var(--muted); }
+.row-refresh:hover, .row-refresh:focus-visible { background: var(--hover); }
+.row-refresh:focus-visible { outline-offset: -2px; }
+.row-refresh svg { display: block; width: 18px; height: 18px; margin: 5px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
 .footer { position: absolute; left: 0; right: 0; bottom: 0; height: 55px; }
 .footer .small { --y: 30; left: 22px; }
 .icon { position: absolute; top: 7px; width: 40px; height: 40px; border-radius: 10px; color: var(--muted); }
@@ -41,8 +48,8 @@ button.scope:hover { color: var(--text); text-decoration: underline; }
 .icon:focus-visible { outline-offset: -2px; }
 .icon svg { display: block; width: 24px; height: 24px; margin: 8px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 #refresh { left: 466px; } #compact { left: 506px; } #settings { left: 546px; }
-#refresh[aria-disabled="true"] { cursor: default; }
-#refresh[aria-disabled="true"] svg { animation: spin 900ms linear infinite; }
+#refresh[aria-disabled="true"], .row-refresh[aria-disabled="true"] { cursor: default; }
+#refresh[aria-disabled="true"] svg, .row-refresh[aria-disabled="true"] svg { animation: spin 900ms linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 .compact { width: 290px; }
@@ -54,9 +61,10 @@ button.scope:hover { color: var(--text); text-decoration: underline; }
 .compact .cell-0 { left: 144px; } .compact .cell-1 { left: 214px; }
 .compact .figure { --y: 27; font-size: 17px; }
 .compact .figure.message, .compact .figure.pending { font-size: 14px; }
-.compact .scope, .compact .reset, .compact .track, .compact .tick, .compact .footer { display: none; }
+.compact .row-refresh { left: 108px; top: 8px; }
+.compact .hint, .compact .scope, .compact .reset, .compact .track, .compact .tick, .compact .footer { display: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .panel { transition: none; }
-  #refresh[aria-disabled="true"] svg { animation: none; }
+  #refresh[aria-disabled="true"] svg, .row-refresh[aria-disabled="true"] svg { animation: none; }
 }

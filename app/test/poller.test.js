@@ -55,3 +55,34 @@ test('stop prevents later refreshes', async () => {
   await poller.refresh();
   assert.equal(calls(), 0);
 });
+
+test('a manual refresh runs at once during a back-off and restores the normal schedule', async () => {
+  const { poller, delays, calls } = setup([{ status: 'unavailable', message: 'Timed out', hint: 'Retry.', detail: 'Slow' }, { status: 'ok', data: data() }]);
+  await poller.refresh();
+  assert.deepEqual([poller.snapshot.message, poller.snapshot.hint, poller.snapshot.data], ['Timed out', 'Retry.', null]);
+  await poller.refresh();
+  assert.deepEqual([poller.snapshot.status, poller.snapshot.message, calls(), delays.at(-1)], ['ok', '', 2, POLL_MS]);
+});
+
+test('a failure keeps the time of the last success', async () => {
+  let time = 1000;
+  const { poller } = setup([{ status: 'ok', data: data() }, new Error('boom')], { now: () => time });
+  await poller.refresh();
+  time = 9000;
+  await poller.refresh();
+  assert.equal(poller.snapshot.data.fetchedAt, 1000);
+});
+
+test('drops old figures after a sign-out or an account change, but not after other failures', async () => {
+  const good = { status: 'ok', data: { ...data(), accountKey: 'a' } };
+  const after = async (result) => {
+    const { poller } = setup([good, result]);
+    await poller.refresh();
+    await poller.refresh();
+    return poller.snapshot.data !== null;
+  };
+  assert.equal(await after({ status: 'signin' }), false);
+  assert.equal(await after({ status: 'unavailable', accountKey: 'b' }), false);
+  assert.equal(await after({ status: 'unavailable', accountKey: 'a' }), true);
+  assert.equal(await after({ status: 'unavailable' }), true);
+});

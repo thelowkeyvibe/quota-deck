@@ -20,9 +20,15 @@ function nextDelay({ data, failures, now }) {
 }
 
 const initialSnapshot = (provider, cached) => ({
-  status: 'loading', detail: '', failed: false, refreshing: false,
+  status: 'loading', message: '', hint: '', detail: '', failed: false, refreshing: false,
   manual: Boolean(provider.manual), data: cached ?? null,
 });
+
+/** Old figures survive a failed check, but not a sign-out or a different account. */
+function remainingData(data, result) {
+  const otherAccount = Boolean(result.accountKey) && result.accountKey !== data?.accountKey;
+  return result.status === 'signin' || otherAccount ? null : data;
+}
 
 /** Refreshes one provider on its own schedule and never runs two requests at once. */
 function createPoller({ provider, cached = null, onChange, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout }) {
@@ -56,10 +62,12 @@ function createPoller({ provider, cached = null, onChange, now = Date.now, setTi
     failures = failed ? failures + 1 : 0;
     update({
       status: result.status,
+      message: result.message ?? '',
+      hint: result.hint ?? '',
       detail: result.detail ?? '',
       failed,
       refreshing: false,
-      data: ok ? { fetchedAt: now(), ...result.data } : snapshot.data,
+      data: ok ? { fetchedAt: now(), ...result.data } : remainingData(snapshot.data, result),
     });
     halted = Boolean(result.stop);
     if (!halted) timer = setTimer(refresh, nextDelay({ data: snapshot.data, failures, now: now() }));

@@ -1,9 +1,12 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { normalizeSettings } = require('../src/core/settings');
+const fs = require('node:fs');
+const path = require('node:path');
+const { SCALES, normalizeSettings } = require('../src/core/settings');
 const { buildViewModel, widgetSize } = require('../src/core/view-model');
 const quota = require('../src/core/quota');
+const { TONES, MIN_CONTRAST, contrast, panelColors } = require('../src/core/panel-colors');
 
 const now = new Date(2026, 11, 22, 14, 55).getTime();
 const HOUR = 3_600_000;
@@ -112,4 +115,53 @@ test('sizes match the design and shrink with hidden agents', () => {
 
 test('formats durations', () => {
   assert.deepEqual([0, 5 * 60_000, 2 * HOUR + 60_000, 50 * HOUR].map(quota.formatDuration), ['0m', '5m', '2h 1m', '2d 2h']);
+});
+
+test('only Codex has its own refresh button, and Compact is told when it is needed', () => {
+  const [codex, claude, antigravity] = build().rows;
+  assert.deepEqual([codex.refresh, claude.refresh, antigravity.refresh], [{ busy: false, needed: false }, null, null]);
+  for (const status of ['unavailable', 'missing', 'signin']) {
+    assert.equal(build({}, { codex: snap({ status }) }).rows[0].refresh.needed, true);
+  }
+});
+
+test('shows the reason and the next step without cached figures', () => {
+  const failure = { status: 'unavailable', failed: true, message: 'Timed out', hint: 'Try again.', detail: 'Slow\nTry again.' };
+  const row = build({}, { codex: snap({ ...failure, data: null }) }).rows[0];
+  assert.deepEqual([row.message, row.hint, row.cells[0].title], ['Timed out', 'Try again.', failure.detail]);
+  const checking = build({}, { codex: snap({ ...failure, data: null, refreshing: true }) }).rows[0];
+  assert.deepEqual([checking.message, checking.hint, checking.refresh.busy], ['Checking…', '', true]);
+  const old = build({}, { codex: snap(failure) }).rows[0];
+  assert.deepEqual([old.cells[0].text, old.scope], ['18%*', 'Timed out · older value']);
+  assert.match(old.cells[0].title, /Older value[\s\S]*Slow/);
+});
+
+test('marks saved figures as old until the first check confirms them', () => {
+  assert.equal(build({}, { codex: snap({ status: 'loading' }) }).rows[0].cells[0].text, '18%*');
+  assert.equal(build({}, { antigravity: snap({ status: 'loading', manual: true }) }).rows[2].cells[0].text, '18%');
+});
+
+test('sizes follow every scale in both layouts', () => {
+  for (const scale of SCALES) {
+    for (const [layout, width, height] of [['standard', 634, 336], ['compact', 290, 197]]) {
+      assert.deepEqual(widgetSize(normalizeSettings({ scale, layout })),
+        { width: Math.round((width * scale) / 100), height: Math.round((height * scale) / 100) });
+    }
+  }
+});
+
+test('panel colors match the themes and stay readable on any background', () => {
+  assert.equal(build().panelColors, null);
+  const css = fs.readFileSync(path.join(__dirname, '../src/renderer/theme.css'), 'utf8');
+  const [dark, light] = css.split('@media');
+  for (const [tone, block] of [['dark', dark], ['light', light]]) {
+    for (const [name, value] of Object.entries(TONES[tone])) assert.ok(block.includes(`--${name}: ${value}`), `${tone} ${name}`);
+  }
+  assert.deepEqual([panelColors('#1A212E')['--good'], panelColors('#FFFFFF')['--low']], [TONES.dark.good, TONES.light.low]);
+  for (const background of ['#000000', '#1A212E', '#808080', '#777777', '#FFFF00', '#0000FF', '#FF0000', '#00FF00', '#FFFFFF']) {
+    const colors = panelColors(background);
+    for (const name of ['--text', '--muted', '--good', '--warn', '--low']) {
+      assert.ok(contrast(colors[name], background) >= MIN_CONTRAST, `${name} on ${background}`);
+    }
+  }
 });

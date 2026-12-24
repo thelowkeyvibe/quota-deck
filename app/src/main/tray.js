@@ -1,7 +1,7 @@
 'use strict';
 
 const path = require('node:path');
-const { Menu, Tray } = require('electron');
+const { app, Menu, Tray } = require('electron');
 
 const ICON = path.join(__dirname, '..', '..', 'assets', 'tray.png');
 
@@ -11,7 +11,7 @@ function createTray({ getTemplate, onError }) {
     const tray = new Tray(ICON);
     // Built on demand, so a refresh never replaces a menu that is open.
     const openMenu = () => tray.popUpContextMenu(Menu.buildFromTemplate(getTemplate()));
-    tray.setToolTip('Quota Deck');
+    tray.setToolTip(`Quota Deck ${app.getVersion()}`);
     tray.on('click', openMenu);
     tray.on('right-click', openMenu);
     return tray;

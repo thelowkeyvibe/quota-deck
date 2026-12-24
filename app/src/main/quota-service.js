@@ -25,7 +25,8 @@ function createQuotaService({ providers, cacheFile, watchedFile, onChange, onErr
   const snapshots = () => Object.fromEntries(AGENT_IDS.map((id) => [id, pollers[id].snapshot]));
 
   function handleChange(snapshot) {
-    if (!snapshot.refreshing && snapshot.status === 'ok') saveCache();
+    // Saving an empty summary too keeps a signed-out account from returning after a restart.
+    if (!snapshot.refreshing && (snapshot.status === 'ok' || snapshot.data === null)) saveCache();
     onChange();
   }
 

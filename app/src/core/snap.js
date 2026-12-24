@@ -27,12 +27,18 @@ function snapRect(rect, area, engaged = { x: null, y: null }) {
   return { x: x.position, y: y.position, edges: { x: x.edge, y: y.edge } };
 }
 
-/** Keeps the nearest corner of the work area fixed while the widget changes size. */
-function resizeRect(rect, size, area, edges) {
-  const nearRight = rect.x + rect.width / 2 > area.x + area.width / 2;
-  const nearBottom = rect.y + rect.height / 2 > area.y + area.height / 2;
-  const right = edges.x === 'right' || (edges.x === null && nearRight);
-  const bottom = edges.y === 'bottom' || (edges.y === null && nearBottom);
+/** Names the corner of the work area that is nearest to the widget. */
+function cornerOf(rect, area) {
+  return {
+    x: rect.x + rect.width / 2 > area.x + area.width / 2 ? 'right' : 'left',
+    y: rect.y + rect.height / 2 > area.y + area.height / 2 ? 'bottom' : 'top',
+  };
+}
+
+/** Keeps one corner fixed while the widget changes size. Snapped edges take precedence. */
+function resizeRect(rect, size, area, edges, corner = cornerOf(rect, area)) {
+  const right = (edges.x ?? corner.x) === 'right';
+  const bottom = (edges.y ?? corner.y) === 'bottom';
   const moved = {
     ...size,
     x: right ? rect.x + rect.width - size.width : rect.x,
@@ -55,4 +61,21 @@ function overlaps(rect, area) {
     && rect.y < area.y + area.height && rect.y + rect.height > area.y;
 }
 
-module.exports = { SNAP_IN, RELEASE_OUT, snapRect, resizeRect, placeRect, overlaps };
+/**
+ * Picks the monitor whose work area holds a point, or else the nearest monitor. Work areas come
+ * first because Electron reports wrong monitor bounds when a device scale factor is forced.
+ */
+function displayAt(point, displays) {
+  const distance = (area) => Math.hypot(
+    point.x - clamp(point.x, area.x, area.x + area.width),
+    point.y - clamp(point.y, area.y, area.y + area.height),
+  );
+  return displays.find((display) => distance(display.workArea) === 0)
+    ?? displays.reduce((best, display) => (distance(display.bounds) < distance(best.bounds) ? display : best));
+}
+
+const centerOf = (rect) => ({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 });
+
+module.exports = {
+  SNAP_IN, RELEASE_OUT, snapRect, resizeRect, placeRect, cornerOf, overlaps, displayAt, centerOf,
+};

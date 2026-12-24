@@ -1,5 +1,6 @@
 html, body { height: 100%; background: var(--board); }
 form { display: flex; flex-direction: column; height: 100%; }
+form[inert] { visibility: hidden; } /* Until the saved values are in place. */
 .content { flex: 1; min-height: 0; overflow-y: auto; padding: 0 34px; }
 header { display: flex; align-items: center; height: 74px; padding: 4px 0 0 2px; }
 .logo { width: 21px; height: 23px; margin: -3px 13px 0 0; }
@@ -8,10 +9,10 @@ h1 { font-size: 24px; font-weight: 700; }
 h2 { margin-left: 2px; font-size: 17px; font-weight: 600; line-height: 23px; height: 32px; }
 .card { border-radius: 16px; background: rgb(var(--panel-rgb)); padding: 0 23px 0 20px; margin-bottom: 18px; }
 
-.appearance { height: 199px; padding-top: 6px; }
+.appearance { height: 296px; padding-top: 6px; }
 .line { display: flex; align-items: center; height: 46px; }
-.line:nth-child(3) { height: 51px; }
-.line:nth-child(4) { height: 35px; }
+.line:nth-child(4), .line:nth-child(6) { height: 51px; }
+.line:nth-child(5) { height: 35px; }
 .label { flex: 1; font-size: 16px; font-weight: 600; }
 .segments { display: flex; gap: 7px; }
 .segments label { position: relative; }
@@ -30,7 +31,7 @@ output { width: 45px; font-size: 15px; font-weight: 600; }
 .segments [value="remaining"] + span { min-width: 114px; }
 .segments [value="used"] + span { min-width: 87px; }
 
-.behavior { height: 208px; padding-top: 7px; margin-bottom: 20px; }
+.behavior { height: 257px; padding-top: 7px; margin-bottom: 20px; }
 .toggle { display: flex; align-items: center; justify-content: space-between; height: 49px; cursor: pointer; }
 .toggle b { display: block; font-size: 16px; font-weight: 600; line-height: 21px; }
 .toggle small { display: block; font-size: 13px; line-height: 18px; color: var(--muted); }
@@ -43,7 +44,11 @@ output { width: 45px; font-size: 15px; font-weight: 600; }
 .colors { display: grid; grid-template-columns: repeat(3, 222px); align-items: center; height: 91px; padding-bottom: 8px; }
 .swatch { display: flex; align-items: center; gap: 11px; text-align: left; justify-self: start; border-radius: 8px; padding: 4px; margin-left: -2px; }
 .swatch i { width: 26px; height: 26px; border-radius: 8px; }
-.swatch b { display: block; font-size: 15px; font-weight: 600; line-height: 23px; }
+.line .swatch { flex-direction: row-reverse; margin-right: -4px; }
+.hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#swatch-background i { box-shadow: inset 0 0 0 1px var(--muted); }
+.toggle small.problem { color: var(--low); }
+.swatch b:not(.hidden) { display: block; font-size: 15px; font-weight: 600; line-height: 23px; }
 .swatch small { display: block; font-size: 14px; line-height: 23px; color: var(--muted); }
 
 footer { display: flex; align-items: flex-start; gap: 9px; height: 66px; flex: none; padding: 0 35px 0 38px; }

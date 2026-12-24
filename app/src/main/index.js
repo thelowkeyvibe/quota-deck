@@ -2,20 +2,21 @@
 
 const os = require('node:os');
 const path = require('node:path');
-const { app, clipboard, ipcMain, Menu, nativeTheme, powerMonitor, screen } = require('electron');
+const { app, clipboard, Menu, nativeTheme, powerMonitor, screen } = require('electron');
 const { AGENTS } = require('../core/agents');
-const { DEFAULTS, PAGE_KEYS, pick } = require('../core/settings');
+const { DEFAULTS, PAGE_KEYS, SCALES, pick } = require('../core/settings');
 const { buildViewModel } = require('../core/view-model');
 const { createAntigravityProvider, buildCommand } = require('../providers/antigravity');
 const { createClaudeProvider } = require('../providers/claude');
 const { createCodexProvider } = require('../providers/codex');
-const { listenFrom } = require('./ipc');
+const { answerFrom, listenFrom } = require('./ipc');
 const { buildMenuTemplate, groupItems } = require('./menu');
 const { createQuotaService } = require('./quota-service');
+const { createStartup } = require('./startup');
 const { createSettingsState } = require('./settings-state');
 const { openSettingsWindow } = require('./settings-window');
 const { createTray } = require('./tray');
-const { createWidgetWindow } = require('./widget-window');
+const { createWidgetWindow, ON_TOP_LEVEL } = require('./widget-window');
 
 const MINUTE_MS = 60_000;
 const TRAY_KEYS = ['layout', 'locked', 'scale', 'visible', 'antigravityGroup'];
@@ -38,6 +39,11 @@ function createProviders(antigravityFile) {
   };
 }
 
+function createStartupSwitch() {
+  const fake = testFixture ? require(path.resolve(testFixture)).createLoginItems() : null;
+  return fake ? createStartup({ app: fake, isBlocked: async () => false }) : createStartup({ app, onError: logError });
+}
+
 /** Everything the tray, the right-click menu and the widget buttons can do. */
 function createActions({ state, quotas, getWidget, render, antigravityFile }) {
   let settingsWindow = null;
@@ -49,27 +55,41 @@ function createActions({ state, quotas, getWidget, render, antigravityFile }) {
       onClosed: () => {
         settingsWindow = null;
         state.clearPreview();
-        render();
+        // Undoing a theme preview while Windows is still destroying the window crashes Electron.
+        setImmediate(() => {
+          if (getWidget().window.isDestroyed()) return;
+          getWidget().applySize();
+          getWidget().keepOnTop();
+          render();
+        });
       },
     });
+  };
+
+  /** Saves a change from outside the Settings window and updates its unsaved draft. */
+  const changeOutside = (patch, keys) => {
+    state.saveOutside(patch, keys);
+    settingsWindow?.webContents.send('settings:changed', pick(state.saved, PAGE_KEYS.filter((key) => key in patch)));
   };
 
   return {
     getSettingsWindow: () => settingsWindow,
     openSettings: () => (settingsWindow ? settingsWindow.focus() : showSettings()),
     change(patch) {
-      state.save(patch, TRAY_KEYS);
+      changeOutside(patch, TRAY_KEYS);
       getWidget().applySize();
+      getWidget().keepOnTop();
       render();
     },
     restoreMouse() {
-      state.save({ clickThrough: false }, ['clickThrough']);
+      changeOutside({ clickThrough: false }, ['clickThrough']);
       getWidget().applyBehavior();
-      settingsWindow?.webContents.send('settings:click-through-restored');
+      getWidget().keepOnTop();
       render();
     },
     copyAntigravityCommand: () => clipboard.writeText(buildCommand(antigravityFile)),
     refresh: () => quotas.refresh(),
+    refreshCodex: () => quotas.refresh(['codex']),
     resetPosition: () => getWidget().resetPosition(),
     quit: () => app.quit(),
   };
@@ -79,6 +99,7 @@ function connectWidget({ widget, actions, render, menus }) {
   const popUp = (template) => Menu.buildFromTemplate(template).popup({ window: widget.window });
   const buttons = {
     refresh: actions.refresh,
+    'refresh-codex': actions.refreshCodex,
     settings: actions.openSettings,
     compact: () => actions.change({ layout: 'compact' }),
     standard: () => actions.change({ layout: 'standard' }),
@@ -94,34 +115,58 @@ function connectWidget({ widget, actions, render, menus }) {
   });
 }
 
-function connectSettings({ state, widget, actions, render, trayAvailable }) {
+function connectSettings({ state, widget, actions, render, trayAvailable, startup }) {
+  /** Touches the Windows startup entry only when the switch was moved, and says if that failed. */
+  const applyStartup = async (wanted) => (typeof wanted === 'boolean' ? startup.set(wanted) : null);
+
   listenFrom(actions.getSettingsWindow, {
     'settings:preview': (draft) => {
       state.setPreview(draft);
+      widget.applySize();
       render();
-    },
-    'settings:apply': (draft) => {
-      state.save(draft, PAGE_KEYS);
-      if (!trayAvailable) state.save({ clickThrough: false }, ['clickThrough']);
-      widget.applyBehavior();
-      actions.getSettingsWindow().close();
     },
     'settings:cancel': () => actions.getSettingsWindow().close(),
   });
-  ipcMain.handle('settings:load', () => ({
-    agents: AGENTS,
-    settings: pick(state.saved, PAGE_KEYS),
-    defaults: pick(DEFAULTS, PAGE_KEYS),
-    trayAvailable,
-  }));
+  answerFrom(actions.getSettingsWindow, {
+    'settings:load': async () => ({
+      agents: AGENTS,
+      scales: SCALES,
+      settings: pick(state.saved, PAGE_KEYS),
+      defaults: pick(DEFAULTS, PAGE_KEYS),
+      startup: await startup.read(),
+      trayAvailable,
+    }),
+    'settings:read-startup': () => startup.read(),
+    'settings:apply': async ({ draft, startWithWindows } = {}) => {
+      state.save(draft, PAGE_KEYS);
+      if (!trayAvailable) state.save({ clickThrough: false }, ['clickThrough']);
+      state.clearPreview();
+      widget.applySize();
+      widget.applyBehavior();
+      render();
+      const result = await applyStartup(startWithWindows);
+      if (result?.failed) return result; // Settings stays open and shows the reason.
+      actions.getSettingsWindow()?.close();
+      return result;
+    },
+  });
 }
 
 function followSystem({ widget, quotas }) {
   ['display-removed', 'display-added', 'display-metrics-changed'].forEach(
-    (event) => screen.on(event, () => widget.restorePlacement()),
+    (event) => screen.on(event, () => {
+      widget.restorePlacement();
+      widget.keepOnTop();
+    }),
   );
-  ['resume', 'unlock-screen'].forEach((event) => powerMonitor.on(event, () => quotas.refreshAutomatically()));
-  app.on('second-instance', () => widget.window.showInactive());
+  ['resume', 'unlock-screen'].forEach((event) => powerMonitor.on(event, () => {
+    widget.keepOnTop();
+    quotas.refreshAutomatically();
+  }));
+  app.on('second-instance', () => {
+    widget.window.showInactive();
+    widget.keepOnTop();
+  });
   app.on('before-quit', () => quotas.stop());
   widget.window.on('closed', () => app.quit());
 }
@@ -160,11 +205,17 @@ function startApp() {
   nativeTheme.themeSource = state.saved.theme;
   widget = createWidgetWindow({
     getSettings: () => state.saved,
+    getShown: () => state.shown,
+    previousScale: state.previousScale,
     onMoved: (placement) => state.save(placement, ['position', 'snapEdges']),
+    onRaised: () => {
+      const settingsWindow = actions.getSettingsWindow();
+      if (settingsWindow?.isVisible() && !settingsWindow.isMinimized()) settingsWindow.setAlwaysOnTop(true, ON_TOP_LEVEL);
+    },
   });
 
   connectWidget({ widget, actions, render, menus });
-  connectSettings({ state, widget, actions, render, trayAvailable: tray !== null });
+  connectSettings({ state, widget, actions, render, trayAvailable: tray !== null, startup: createStartupSwitch() });
   followSystem({ widget, quotas });
   setInterval(render, MINUTE_MS);
   quotas.start();

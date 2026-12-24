@@ -59,10 +59,72 @@ test('codex: matches windows by duration, not by position', () => {
   assert.deepEqual([windows.weekly.usedPercent, windows.weekly.resetsAt, label], [8, 200_000, 'Plus plan']);
 });
 
-test('codex: reports sign-in, errors and a missing program', async () => {
-  assert.equal(codex.parseLimits({ account: { result: { account: null } }, limits: {} }).status, 'signin');
-  assert.equal(codex.parseLimits({ account, limits: { error: { message: 'nope' } } }).detail, 'nope');
-  assert.equal((await codex.createCodexProvider({ find: async () => null }).fetch()).status, 'missing');
+const signedIn = { result: { account: { type: 'chatgpt', email: 'person@example.com' }, userId: 'user-1' } };
+
+test('codex: separates sign-in, missing limits, refusals and unreadable answers', () => {
+  const parse = (limitsReply, accountReply = signedIn) => codex.parseLimits({ account: accountReply, limits: limitsReply });
+  const message = (...replies) => parse(...replies).message;
+  assert.equal(parse({}, { result: { account: null } }).status, 'signin');
+  assert.equal(message({}, { result: { account: null, requiresOpenaiAuth: false } }), 'No limits');
+  assert.equal(parse({ error: { code: -32600, message: 'chatgpt authentication required to read rate limits' } }).status, 'signin');
+  assert.equal(message({ error: { message: 'authentication required' } }, { result: { account: { type: 'apiKey' } } }), 'No limits');
+  assert.equal(message({ error: { code: -32603, message: 'secret' } }), 'Codex error');
+  assert.equal(message({ result: { rateLimits: null } }), 'No limits');
+  assert.equal(message(codexLimits({ primary: null, secondary: null })), 'No limits', 'two empty windows are not a success');
+  assert.equal(message(codexLimits({ primary: { windowDurationMins: 300, usedPercent: 'x' } })), 'Bad response');
+  assert.equal(message({ result: 5 }), 'Bad response');
+});
+
+test('codex: never shows raw replies or account details', () => {
+  const reply = { account: signedIn, limits: { error: { code: -32603, message: 'C:\\Users\\person token abc' } } };
+  const failure = codex.parseLimits(reply);
+  assert.match(failure.detail, /\(-32603\)/);
+  const success = codex.parseLimits({ account: signedIn, limits: codexLimits() });
+  assert.match(success.data.accountKey, /^[0-9a-f]{16}$/);
+  assert.equal(failure.accountKey, success.data.accountKey);
+  for (const result of [failure, success]) assert.doesNotMatch(JSON.stringify(result), /person|token|user-1/);
+});
+
+test('codex: finds the newest unpacked copy and prefers one on PATH', () => {
+  const root = path.join('C:\\local', 'OpenAI', 'Codex', 'bin');
+  const times = { [path.join(root, 'old', 'codex.exe')]: 1, [path.join(root, 'new', 'codex.exe')]: 2 };
+  const files = {
+    readdirSync: () => ['old', 'tools', 'new'],
+    statSync: (file) => { if (!times[file]) throw new Error('ENOENT'); return { mtimeMs: times[file] }; },
+    existsSync: (file) => file === path.join('C:\\cli', 'codex.exe'),
+  };
+  const find = (PATH) => codex.findPrograms({ env: { PATH, LOCALAPPDATA: 'C:\\local' }, files });
+  assert.deepEqual(find('C:\\nothing'), [path.join(root, 'new', 'codex.exe'), path.join(root, 'old', 'codex.exe')]);
+  assert.equal(find('C:\\cli')[0], path.join('C:\\cli', 'codex.exe'));
+  assert.deepEqual(codex.findPrograms({ env: {}, files }), []);
+  const absent = { ...files, readdirSync: () => { throw new Error('ENOENT'); } };
+  assert.deepEqual(codex.findPrograms({ env: { PATH: '', LOCALAPPDATA: 'C:\\local' }, files: absent }), []);
+});
+
+test('codex: looks inside the desktop package only when it exists', async () => {
+  const run = (stdout) => async () => ({ stdout });
+  assert.deepEqual(await codex.findPackaged({ run: run('C:\\app\r\n'), exists: () => true }), [path.join('C:\\app', 'app', 'resources', 'codex.exe')]);
+  assert.deepEqual(await codex.findPackaged({ run: run('\r\n'), exists: () => true }), []);
+  assert.deepEqual(await codex.findPackaged({ run: async () => { throw new Error('no PowerShell'); } }), []);
+});
+
+const blocked = () => { throw Object.assign(new Error('spawn C:\\Users\\person\\codex.exe EPERM'), { code: 'EPERM' }); };
+
+test('codex: tries the next copy when Windows blocks one, and explains when all are blocked', async () => {
+  const tried = [];
+  const query = (file) => {
+    tried.push(file);
+    return codex.queryAppServer(file, { spawnProcess: file === 'good.exe' ? () => fakeServer(answerAll) : blocked });
+  };
+  const provider = (files, last = []) => codex.createCodexProvider({ find: () => files, findLast: async () => last, query });
+  assert.equal((await provider(['blocked.exe', 'good.exe']).fetch()).status, 'ok');
+  assert.deepEqual(tried, ['blocked.exe', 'good.exe']);
+  assert.equal((await provider([], ['good.exe']).fetch()).status, 'ok');
+  const failure = await provider(['blocked.exe']).fetch();
+  assert.deepEqual([failure.status, failure.message], ['unavailable', 'Can’t start']);
+  assert.match(failure.detail, /\(EPERM\)/);
+  assert.doesNotMatch(JSON.stringify(failure), /person/);
+  assert.equal((await provider([]).fetch()).status, 'missing');
 });
 
 function fakeServer(respond) {
@@ -71,25 +133,41 @@ function fakeServer(respond) {
   return child;
 }
 
+function answerAll(message, server) {
+  const answer = { 1: { id: 1, result: {} }, 2: { id: 2, ...signedIn }, 3: { id: 3, ...codexLimits() } }[message.id];
+  if (!answer) return;
+  const text = `${JSON.stringify(answer)}\n`;
+  server.stdout.write(text.slice(0, 5));
+  server.stdout.write(text.slice(5));
+}
+
 test('codex: completes the app-server exchange and closes the process', async () => {
-  const child = fakeServer((message, server) => {
-    const answer = { 1: { id: 1, result: {} }, 2: { id: 2, ...account }, 3: { id: 3, ...codexLimits() } }[message.id];
-    if (!answer) return;
-    const text = `${JSON.stringify(answer)}\n`;
-    server.stdout.write(text.slice(0, 5));
-    server.stdout.write(text.slice(5));
-  });
-  const provider = codex.createCodexProvider({ find: async () => 'codex.exe', query: (file) => codex.queryAppServer(file, { spawnProcess: () => child }) });
+  const child = fakeServer(answerAll);
+  const provider = codex.createCodexProvider({ find: () => ['codex.exe'], query: (file) => codex.queryAppServer(file, { spawnProcess: () => child }) });
   const result = await provider.fetch();
   assert.equal(result.data.groups[0].windows.fiveHour.usedPercent, 15);
   assert.equal(child.killed, true);
 });
 
-test('codex: rejects on timeout, bad output and early exit', async () => {
-  const query = (respond, timeoutMs = 1000) => codex.queryAppServer('x', { spawnProcess: () => fakeServer(respond), timeoutMs });
-  await assert.rejects(query(() => {}, 10), /in time/);
-  await assert.rejects(query((_m, server) => server.stdout.write('nonsense\n')), SyntaxError);
-  await assert.rejects(query((_m, server) => server.emit('exit')), /closed before/);
+test('codex: tells a timeout, a failed start-up, bad output and an early exit apart', async () => {
+  let respond = () => {};
+  const query = (file) => codex.queryAppServer(file, { spawnProcess: () => fakeServer((...given) => respond(...given)), timeoutMs: 50 });
+  const provider = codex.createCodexProvider({ find: () => ['codex.exe'], findLast: async () => [], query });
+  const messageAfter = async (next) => { respond = next; return (await provider.fetch()).message; };
+  assert.equal(await messageAfter(() => {}), 'Timed out');
+  assert.equal(await messageAfter((_m, server) => server.stdout.write('{"id":1,"error":{"code":-32600}}\n')), 'Codex error');
+  assert.equal(await messageAfter((_m, server) => server.stdout.write('nonsense\n')), 'Bad response');
+  assert.equal(await messageAfter((_m, server) => server.emit('exit')), 'Codex closed');
+  assert.equal(await messageAfter((_m, server) => server.emit('error', { code: 'EACCES' })), 'Can’t start');
+  assert.equal(await messageAfter(answerAll), undefined, 'the next refresh recovers');
+});
+
+test('codex: a timeout still says which account answered', async () => {
+  const respond = (message, server) => { if (message.id < 3) answerAll(message, server); };
+  const query = (file) => codex.queryAppServer(file, { spawnProcess: () => fakeServer(respond), timeoutMs: 50 });
+  const failure = await codex.createCodexProvider({ find: () => ['codex.exe'], query }).fetch();
+  assert.equal(failure.message, 'Timed out');
+  assert.equal(failure.accountKey, codex.parseLimits({ account: signedIn, limits: codexLimits() }).data.accountKey);
 });
 
 const agy = { command: { data: { groups: [

@@ -1,9 +1,16 @@
 'use strict';
 
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
-const PAGE_STEP = 5;
 const SWITCHES = ['alwaysOnTop', 'snap', 'clickThrough', 'fadeOnHover'];
-const SLIDERS = ['backgroundOpacity', 'windowOpacity'];
+const PAGE_STEPS = { backgroundOpacity: 5, windowOpacity: 5, scale: 10 };
+const SLIDERS = Object.keys(PAGE_STEPS);
+const STARTUP_NOTE = 'Open the widget when you sign in to Windows.';
+const STARTUP_REASONS = {
+  source: 'Available in the packaged app only.',
+  disabled: 'Turned off in the Windows startup list.',
+  policy: 'A policy on this PC blocks startup apps.',
+  unreadable: 'Windows did not report the startup setting.',
+};
 
 const byId = (id) => document.getElementById(id);
 const form = byId('form');
@@ -11,7 +18,9 @@ const picker = byId('picker');
 let agents = [];
 let defaults = null;
 let draft = null;
-let editingId = null;
+let startup = null; // What Windows holds now.
+let startWithWindows = false; // What the switch shows.
+let editing = null;
 
 function renderSlider(name) {
   const input = form.elements[name];
@@ -21,16 +30,27 @@ function renderSlider(name) {
   input.nextElementSibling.value = `${draft[name]}%`;
 }
 
+function renderSwatch(id, color, text = color) {
+  const swatch = byId(`swatch-${id}`);
+  swatch.querySelector('i').style.background = color;
+  swatch.querySelector('small').textContent = text;
+}
+
+function renderStartup(problem = null) {
+  const input = form.elements.startWithWindows;
+  input.checked = startWithWindows;
+  input.disabled = !startup.available;
+  byId('startup-note').textContent = problem ?? STARTUP_REASONS[startup.reason] ?? STARTUP_NOTE;
+  byId('startup-note').classList.toggle('problem', problem !== null);
+}
+
 function render() {
   form.elements.theme.value = draft.theme;
   form.elements.show.value = draft.show;
   SLIDERS.forEach(renderSlider);
   SWITCHES.forEach((name) => { form.elements[name].checked = draft[name]; });
-  agents.forEach(({ id }) => {
-    const swatch = byId(`swatch-${id}`);
-    swatch.querySelector('i').style.background = draft.colors[id];
-    swatch.querySelector('small').textContent = draft.colors[id];
-  });
+  agents.forEach(({ id }) => renderSwatch(id, draft.colors[id]));
+  renderSwatch('background', draft.backgroundColor ?? 'rgb(var(--panel-rgb))', draft.backgroundColor ?? 'Theme color');
 }
 
 function change(patch) {
@@ -38,8 +58,6 @@ function change(patch) {
   render();
   window.quotaDeck.preview(draft);
 }
-
-const changeColor = (id, color) => change({ colors: { ...draft.colors, [id]: color.toUpperCase() } });
 
 function createSwatch({ id, name }) {
   const button = document.createElement('button');
@@ -52,13 +70,35 @@ function createSwatch({ id, name }) {
   label.textContent = name;
   text.append(label, document.createElement('small'));
   button.append(document.createElement('i'), text);
-  button.addEventListener('click', () => openPicker(id, name, button));
+  button.addEventListener('click', () => openPicker(agentColor(id, name), button));
   return button;
 }
 
-function showPickerColor(color) {
-  byId('picker-color').value = color;
-  byId('picker-hex').value = color;
+const agentColor = (id, name) => ({
+  title: `${name} color`,
+  resetLabel: 'Reset color',
+  get: () => draft.colors[id],
+  set: (color) => change({ colors: { ...draft.colors, [id]: color } }),
+  reset: () => change({ colors: { ...draft.colors, [id]: defaults.colors[id] } }),
+});
+
+/** The theme's own panel color, shown as a starting point until a color is chosen. */
+function themeColor() {
+  const parts = getComputedStyle(document.documentElement).getPropertyValue('--panel-rgb').trim().split(/\s+/);
+  return `#${parts.map((part) => Number(part).toString(16).padStart(2, '0')).join('')}`.toUpperCase();
+}
+
+const backgroundColor = {
+  title: 'Background color',
+  resetLabel: 'Theme color',
+  get: () => draft.backgroundColor ?? themeColor(),
+  set: (color) => change({ backgroundColor: color }),
+  reset: () => change({ backgroundColor: defaults.backgroundColor }),
+};
+
+function showPickerColor() {
+  byId('picker-color').value = editing.get();
+  byId('picker-hex').value = editing.get();
   setPickerError(false);
 }
 
@@ -67,28 +107,30 @@ function setPickerError(invalid) {
   byId('picker-error').textContent = invalid ? 'Enter # and six digits, like #539BFF.' : '';
 }
 
-function openPicker(id, name, anchor) {
-  editingId = id;
-  byId('picker-title').textContent = `${name} color`;
-  showPickerColor(draft.colors[id]);
-  const box = anchor.getBoundingClientRect();
-  picker.style.left = `${box.left}px`;
-  picker.style.bottom = `${window.innerHeight - box.top + 8}px`;
+function openPicker(target, anchor) {
+  editing = target;
+  byId('picker-title').textContent = target.title;
+  byId('picker-reset').textContent = target.resetLabel;
+  showPickerColor();
   picker.showPopover();
+  const box = anchor.getBoundingClientRect();
+  const above = box.top - picker.offsetHeight - 8;
+  picker.style.left = `${Math.min(box.left, window.innerWidth - picker.offsetWidth - 16)}px`;
+  picker.style.top = `${above >= 8 ? above : box.bottom + 8}px`;
   byId('picker-hex').focus();
 }
 
 function setUpPicker() {
   byId('picker-color').addEventListener('input', (event) => {
-    changeColor(editingId, event.target.value);
-    showPickerColor(draft.colors[editingId]);
+    editing.set(event.target.value.toUpperCase());
+    showPickerColor();
   });
   byId('picker-hex').addEventListener('input', (event) => {
     const valid = HEX_COLOR.test(event.target.value);
     setPickerError(!valid);
     if (!valid) return;
     byId('picker-color').value = event.target.value;
-    changeColor(editingId, event.target.value);
+    editing.set(event.target.value.toUpperCase());
   });
   byId('picker-hex').addEventListener('keydown', (event) => {
     if (event.key !== 'Enter') return;
@@ -96,15 +138,40 @@ function setUpPicker() {
     if (HEX_COLOR.test(event.target.value)) picker.hidePopover();
   });
   byId('picker-reset').addEventListener('click', () => {
-    changeColor(editingId, defaults.colors[editingId]);
-    showPickerColor(draft.colors[editingId]);
+    editing.reset();
+    showPickerColor();
   });
   byId('picker-done').addEventListener('click', () => picker.hidePopover());
+  byId('swatch-background').addEventListener('click', (event) => openPicker(backgroundColor, event.currentTarget));
+}
+
+/** Sends the startup switch only when it was moved, so Apply never undoes a change made in Windows. */
+async function apply() {
+  const moved = startup.available && startWithWindows !== startup.enabled;
+  const result = await window.quotaDeck.apply({ draft, startWithWindows: moved ? startWithWindows : undefined });
+  if (!result?.failed) return;
+  startup = result;
+  startWithWindows = result.enabled;
+  renderStartup(`Windows did not accept this change. ${STARTUP_REASONS[result.reason] ?? ''}`.trim());
+  form.elements.startWithWindows.scrollIntoView({ block: 'nearest' });
+}
+
+/** Someone may have changed the Windows startup list while this window was in the background. */
+async function followStartup() {
+  const untouched = startWithWindows === startup.enabled;
+  const latest = await window.quotaDeck.readStartup();
+  if (!latest || (latest.enabled === startup.enabled && latest.reason === startup.reason)) return;
+  startup = latest;
+  if (untouched) startWithWindows = latest.enabled;
+  renderStartup();
 }
 
 function setUpForm() {
   form.addEventListener('input', ({ target }) => {
-    if (SLIDERS.includes(target.name)) change({ [target.name]: Number(target.value) });
+    if (target.name === 'startWithWindows') {
+      startWithWindows = target.checked;
+      renderStartup();
+    } else if (SLIDERS.includes(target.name)) change({ [target.name]: Number(target.value) });
     else if (SWITCHES.includes(target.name)) change({ [target.name]: target.checked });
     else if (target.name) change({ [target.name]: target.value });
   });
@@ -113,23 +180,31 @@ function setUpForm() {
     if (!direction || !SLIDERS.includes(event.target.name)) return;
     event.preventDefault();
     const { min, max, name } = event.target;
-    change({ [name]: Math.min(Number(max), Math.max(Number(min), draft[name] + direction * PAGE_STEP)) });
+    change({ [name]: Math.min(Number(max), Math.max(Number(min), draft[name] + direction * PAGE_STEPS[name])) });
   });
   form.addEventListener('submit', (event) => {
     event.preventDefault();
-    window.quotaDeck.apply(draft);
+    apply();
   });
-  byId('reset').addEventListener('click', () => change(defaults));
+  byId('reset').addEventListener('click', () => {
+    startWithWindows = false;
+    renderStartup();
+    change(defaults);
+  });
   byId('cancel').addEventListener('click', () => window.quotaDeck.cancel());
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && !picker.matches(':popover-open')) window.quotaDeck.cancel();
   });
+  window.addEventListener('focus', followStartup);
 }
 
 async function start() {
   const loaded = await window.quotaDeck.load();
-  ({ agents, defaults } = loaded);
+  ({ agents, defaults, startup } = loaded);
   draft = loaded.settings;
+  startWithWindows = startup.enabled;
+  const [smallest, next] = loaded.scales;
+  Object.assign(form.elements.scale, { min: smallest, max: loaded.scales.at(-1), step: next - smallest });
   byId('swatches').append(...agents.map(createSwatch));
   if (!loaded.trayAvailable) {
     form.elements.clickThrough.disabled = true;
@@ -137,8 +212,10 @@ async function start() {
   }
   setUpPicker();
   setUpForm();
-  window.quotaDeck.onClickThroughRestored(() => change({ clickThrough: false }));
+  window.quotaDeck.onChanged(change);
   render();
+  renderStartup();
+  form.inert = false;
 }
 
 start();

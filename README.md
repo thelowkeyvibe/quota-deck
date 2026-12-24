@@ -13,7 +13,7 @@ npx install-electron
 npm start
 ```
 
-See the [app guide](app/README.md) for data sources, tests and packaging. The design reference below uses sample values and describes the intended behavior. The app guide documents the current implementation.
+See the [app guide](app/README.md) for data sources, tests and packaging. The design reference below uses sample values and describes the intended behavior. The drawings predate the Codex refresh button and the Scale, Background color and Start with Windows settings. The app guide documents the current implementation.
 
 ![Dark standard and compact widgets](preview.png)
 ![Light standard and compact widgets](light.png)
@@ -23,7 +23,9 @@ See the [app guide](app/README.md) for data sources, tests and packaging. The de
 Each row keeps a fixed position. Read down a column to compare agents without scanning six separate graphs. The small colored line identifies the agent. Bar colors indicate remaining capacity independently of agent colors.
 
 - **Standard** (634 × 336 DIP) shows the next local reset time next to each percentage. Show the full date, time remaining, quota scope, pace and last successful update in the tooltip.
-- **Compact** (290 × 197 DIP) keeps the six figures and the selected Antigravity group. Double-click empty space or use the tray menu to restore Standard. Preserve the nearest corner when resizing.
+- **Compact** (290 × 197 DIP) keeps the six figures and the selected Antigravity group. Preserve the nearest corner when resizing.
+- **Switching** works both ways. Double-click empty space in either layout, or use the tray menu. Buttons and drags never switch.
+- **Refresh Codex** is a small button in the Codex row. It reads only the Codex limits, at once, even while an automatic retry is waiting. Compact shows it only when Codex has a problem.
 - **Footer** uses three unboxed 24 DIP outline icons in order. Circular arrow refreshes, inward arrows switch to Compact, gear opens Settings. Give each a 40 × 40 DIP target, keyboard focus ring, accessible name and matching hover tooltip (Refresh, Compact, Settings). Show a subtle background only on hover or focus. Disable duplicate refresh requests.
 - The surrounding boards, headings and legends are presentation material. Implement only the widget panels. Editable SVG files share the PNG base names.
 
@@ -38,15 +40,18 @@ Preview appearance changes immediately. Apply saves and closes. Cancel, Escape o
 |---|---|
 | Theme | System by default. Follow Windows changes unless Light or Dark is selected. |
 | Show | Remaining by default. Used flips the number, fill and pace tick together. Warning colors always follow remaining capacity. |
+| Background color | Follows the theme by default. A chosen six-digit HEX color applies to the widget panel only and stays when the theme changes. Text and warning colors switch to the shades that stay readable on it. Theme color in the picker restores the default. |
 | Background opacity | 0–100%, default 85%. Affects only the panel surface. |
 | Window opacity | 20–100%, default 100%. Multiplies the entire widget including text. Sliders support 1% keyboard steps and 5% page steps. |
+| Scale | 50–150% in steps of 10, default 100%. The tray menu offers the same list. A preview resizes the widget without saving its position. |
 | Always on top | On by default. Applies only to the widget. |
 | Snap to screen edges | On by default. Rules below. |
 | Click-through | Off by default. Enable only after Apply. Pass input through the widget. Keep Restore mouse input first in the tray menu. Disable this feature if the tray is unavailable. |
 | Fade in on hover | On by default. Raise both opacity values to 100% over 140 ms. Restore on exit. Suspend during click-through and honor reduced motion. |
+| Start with Windows | Off by default. Changes the Windows startup list only on Apply. Shows off when the entry was turned off in Windows or blocked by policy. |
 | Agent colors | Select a swatch to open a color picker with editable six-digit HEX, live preview and per-agent reset. Reject invalid input. Defaults Codex #539BFF, Claude Code #F18C62, Antigravity #AE8AFF. |
 
-Tray menu also offers Standard / Compact, Settings, Lock position, Scale (75–150%), visible agents, Refresh, Reset position and Quit. Keep at least one agent visible. Persist preferences per Windows user.
+Tray menu also offers Standard / Compact, Settings, Lock position, Scale (50–150%), visible agents, Refresh, Reset position and Quit. Keep at least one agent visible. Persist preferences per Windows user.
 
 ### Edge snapping
 
@@ -70,7 +75,7 @@ Use official interfaces and validate each against its own usage screen. Quotas m
 
 Refresh independently on startup, wake and request. Prefer events, otherwise propose five-minute polling where permitted. Respect retry intervals. Store only settings and quota summaries. Never store credentials or conversation content.
 
-Show an em dash for unsupported windows, an ellipsis while loading, Sign in for expired sessions and Unavailable for first-load errors. Mark cached stale values with an asterisk and show age in details. After a reset boundary show Pending until confirmed. Never substitute 0% or 100%. The footer shows the oldest successful refresh across visible agents or names a failing agent.
+Show an em dash for unsupported windows, an ellipsis while loading, Sign in for expired sessions and a short reason with the next step for Codex errors, or Unavailable for other first-load errors. Mark cached stale values with an asterisk and show age in details. After a reset boundary show Pending until confirmed. Never substitute 0% or 100%. The footer shows the oldest successful refresh across visible agents or names a failing agent.
 
 ## Acceptance checks for implementation
 

@@ -2,7 +2,9 @@
 
 const { AGENTS, AGENT_IDS } = require('./agents');
 
-const SCALES = Object.freeze([75, 90, 100, 110, 125, 150]);
+const SCALES = Object.freeze([50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150]);
+/** Scales offered by 0.1.0 that are no longer in the list. */
+const LEGACY_SCALES = Object.freeze({ 75: 80, 125: 130 });
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 
 const DEFAULTS = Object.freeze({
@@ -19,21 +21,23 @@ const DEFAULTS = Object.freeze({
   locked: false,
   scale: 100,
   visible: AGENT_IDS,
+  backgroundColor: null, // null follows the theme.
   antigravityGroup: null,
   position: null,
   snapEdges: Object.freeze({ x: null, y: null }),
 });
 
-/** Keys edited in the Settings window. The rest belong to the tray menu. */
+/** Keys edited in the Settings window. The tray menu owns the rest and shares the scale. */
 const PAGE_KEYS = Object.freeze([
   'theme', 'show', 'backgroundOpacity', 'windowOpacity', 'alwaysOnTop',
-  'snap', 'clickThrough', 'fadeOnHover', 'colors',
+  'snap', 'clickThrough', 'fadeOnHover', 'colors', 'scale', 'backgroundColor',
 ]);
 
 /** Page keys the widget shows before Apply is pressed. */
-const PREVIEW_KEYS = Object.freeze(['theme', 'show', 'backgroundOpacity', 'windowOpacity', 'colors']);
+const PREVIEW_KEYS = Object.freeze(['theme', 'show', 'backgroundOpacity', 'windowOpacity', 'colors', 'scale', 'backgroundColor']);
 
 const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
+const isHexColor = (value) => typeof value === 'string' && HEX_COLOR.test(value);
 const oneOf = (...allowed) => (value) => allowed.includes(value);
 const isBoolean = (value) => typeof value === 'boolean';
 const intBetween = (min, max) => (value) => Number.isInteger(value) && value >= min && value <= max;
@@ -50,6 +54,7 @@ const VALIDATORS = Object.freeze({
   layout: oneOf('standard', 'compact'),
   locked: isBoolean,
   scale: oneOf(...SCALES),
+  backgroundColor: (value) => value === null || isHexColor(value),
   antigravityGroup: (value) => value === null || (typeof value === 'string' && value.length <= 200),
   position: (value) => value === null
     || (isObject(value) && Number.isFinite(value.x) && Number.isFinite(value.y)),
@@ -61,8 +66,7 @@ function normalizeColors(raw) {
   const source = isObject(raw) ? raw : {};
   return Object.fromEntries(AGENT_IDS.map((id) => {
     const value = source[id];
-    const valid = typeof value === 'string' && HEX_COLOR.test(value);
-    return [id, valid ? value.toUpperCase() : DEFAULTS.colors[id]];
+    return [id, isHexColor(value) ? value.toUpperCase() : DEFAULTS.colors[id]];
   }));
 }
 
@@ -71,13 +75,21 @@ function normalizeVisible(raw) {
   return visible.length > 0 ? visible : [...AGENT_IDS];
 }
 
+const currentScale = (scale) => LEGACY_SCALES[scale] ?? scale;
+
 /** Returns a complete settings object. Each invalid field falls back on its own. */
 function normalizeSettings(raw) {
-  const source = isObject(raw) ? raw : {};
+  const given = isObject(raw) ? raw : {};
+  const source = { ...given, scale: currentScale(given.scale) };
   const checked = Object.fromEntries(Object.entries(VALIDATORS).map(
     ([key, isValid]) => [key, isValid(source[key]) ? source[key] : DEFAULTS[key]],
   ));
-  return { ...checked, colors: normalizeColors(source.colors), visible: normalizeVisible(source.visible) };
+  return {
+    ...checked,
+    backgroundColor: checked.backgroundColor?.toUpperCase() ?? null,
+    colors: normalizeColors(source.colors),
+    visible: normalizeVisible(source.visible),
+  };
 }
 
 const pick = (source, keys) => Object.fromEntries(
@@ -86,7 +98,7 @@ const pick = (source, keys) => Object.fromEntries(
 
 function validColors(raw) {
   const source = isObject(raw) ? raw : {};
-  return pick(source, AGENT_IDS.filter((id) => typeof source[id] === 'string' && HEX_COLOR.test(source[id])));
+  return pick(source, AGENT_IDS.filter((id) => isHexColor(source[id])));
 }
 
 /** Merges only `keys` from an untrusted patch. Invalid values keep the current setting. */
@@ -100,5 +112,5 @@ function mergeSettings(current, patch, keys) {
 }
 
 module.exports = {
-  DEFAULTS, SCALES, PAGE_KEYS, PREVIEW_KEYS, HEX_COLOR, normalizeSettings, mergeSettings, pick,
+  DEFAULTS, SCALES, LEGACY_SCALES, PAGE_KEYS, PREVIEW_KEYS, HEX_COLOR, normalizeSettings, mergeSettings, pick,
 };

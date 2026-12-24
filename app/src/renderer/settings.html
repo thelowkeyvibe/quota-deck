@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="settings.css">
 </head>
 <body>
-  <form id="form">
+  <form id="form" inert>
     <div class="content">
       <header>
         <svg class="logo" viewBox="0 0 21 23" aria-hidden="true">
@@ -32,11 +32,17 @@
             <label><input type="radio" name="show" value="used"><span>Used</span></label>
           </div>
         </div>
+        <div class="line"><span class="label">Background color</span>
+          <button type="button" id="swatch-background" class="swatch" aria-haspopup="dialog"><i></i><span><b class="hidden">Background color</b><small></small></span></button>
+        </div>
         <div class="line"><label class="label" for="backgroundOpacity">Background opacity</label>
           <input type="range" id="backgroundOpacity" name="backgroundOpacity" min="0" max="100" step="1"><output for="backgroundOpacity"></output>
         </div>
         <div class="line"><label class="label" for="windowOpacity">Window opacity</label>
           <input type="range" id="windowOpacity" name="windowOpacity" min="20" max="100" step="1"><output for="windowOpacity"></output>
+        </div>
+        <div class="line"><label class="label" for="scale">Scale</label>
+          <input type="range" id="scale" name="scale"><output for="scale"></output>
         </div>
       </section>
 
@@ -46,6 +52,7 @@
         <label class="toggle"><span><b>Snap to screen edges</b><small>Snap within 12 px of the work area. Hold Shift to bypass.</small></span><input type="checkbox" role="switch" name="snap"></label>
         <label class="toggle"><span><b>Click-through</b><small id="click-through-note">Use the tray menu to restore mouse input.</small></span><input type="checkbox" role="switch" name="clickThrough"></label>
         <label class="toggle"><span><b>Fade in on hover</b><small>Show the widget at full opacity while pointing at it.</small></span><input type="checkbox" role="switch" name="fadeOnHover"></label>
+        <label class="toggle"><span><b>Start with Windows</b><small id="startup-note" role="status"></small></span><input type="checkbox" role="switch" name="startWithWindows"></label>
       </section>
 
       <h2 id="colors">Agent colors</h2>

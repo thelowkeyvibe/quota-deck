@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { buildMenuTemplate, groupItems } = require('../src/main/menu');
-const { normalizeSettings } = require('../src/core/settings');
+const { SCALES, normalizeSettings } = require('../src/core/settings');
 
 function build(settings = {}, extra = {}) {
   const changes = [];
@@ -38,4 +38,13 @@ test('group choices show when nothing is selected', () => {
   assert.deepEqual(checked(null), ['Not selected']);
   assert.deepEqual(checked('b'), ['B']);
   assert.deepEqual(checked(null, [groups[0]]), ['A']);
+});
+
+test('the scale menu offers the same list as Settings and marks the saved one', () => {
+  const { item, changes } = build({ scale: 80 });
+  const { submenu } = item('Scale');
+  assert.deepEqual(submenu.map((entry) => entry.label), SCALES.map((scale) => `${scale}%`));
+  assert.deepEqual(submenu.filter((entry) => entry.checked).map((entry) => entry.label), ['80%']);
+  submenu[0].click();
+  assert.deepEqual(changes, [{ scale: 50 }]);
 });
