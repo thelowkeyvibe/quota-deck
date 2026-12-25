@@ -1,6 +1,19 @@
-﻿# Quota Deck
+# Quota Deck
 
 A Windows desktop widget for comparing 5-hour and weekly allowances across Codex, Claude Code, and Antigravity. Antigravity uses a manually exported usage file.
+
+[Download for Windows x64](https://github.com/thelowkeyvibe/quota-deck/releases/latest) · [Setup and troubleshooting](app/README.md)
+
+Extract the entire ZIP and run **Quota Deck.exe** from the extracted folder. Keep all files together.
+
+## Widget preview
+
+Quota Deck v0.2.1 with sample data and an opaque background. Double-click an empty area to switch between Standard and Compact.
+
+| Standard | Compact |
+|:---:|:---:|
+| <img src="docs/screenshots/standard-dark.png" width="634" alt="Standard layout in dark mode with Codex refresh and reset times"> | <img src="docs/screenshots/compact-dark.png" width="290" alt="Compact layout in dark mode"> |
+| <img src="docs/screenshots/standard-light.png" width="634" alt="Standard layout in light mode with Codex refresh and reset times"> | <img src="docs/screenshots/compact-light.png" width="290" alt="Compact layout in light mode"> |
 
 ## Run from source
 
@@ -13,26 +26,21 @@ npx install-electron
 npm start
 ```
 
-See the [app guide](app/README.md) for data sources, tests and packaging. The design reference below uses sample values and describes the intended behavior. The drawings predate the Codex refresh button and the Scale, Background color and Start with Windows settings. The app guide documents the current implementation.
-
-![Dark standard and compact widgets](preview.png)
-![Light standard and compact widgets](light.png)
-
 ## Reading the widget
 
 Each row keeps a fixed position. Read down a column to compare agents without scanning six separate graphs. The small colored line identifies the agent. Bar colors indicate remaining capacity independently of agent colors.
 
 - **Standard** (634 × 336 DIP) shows the next local reset time next to each percentage. Show the full date, time remaining, quota scope, pace and last successful update in the tooltip.
 - **Compact** (290 × 197 DIP) keeps the six figures and the selected Antigravity group. Preserve the nearest corner when resizing.
-- **Switching** works both ways. Double-click empty space in either layout, or use the tray menu. Buttons and drags never switch.
+- **Switching** works both ways. Double-click empty space in either layout, or use the tray menu. Double-clicking other controls or dragging the widget keeps the current layout.
 - **Refresh Codex** is a small button in the Codex row. It reads only the Codex limits, at once, even while an automatic retry is waiting. Compact shows it only when Codex has a problem.
 - **Footer** uses three unboxed 24 DIP outline icons in order. Circular arrow refreshes, inward arrows switch to Compact, gear opens Settings. Give each a 40 × 40 DIP target, keyboard focus ring, accessible name and matching hover tooltip (Refresh, Compact, Settings). Show a subtle background only on hover or focus. Disable duplicate refresh requests.
-- The surrounding boards, headings and legends are presentation material. Implement only the widget panels. Editable SVG files share the PNG base names.
 
 ## Settings
 
-![Dark settings](settings.png)
-[Light settings preview](settings-light.png)
+| Dark | Light |
+|:---:|:---:|
+| [![Dark settings with scale, background color and Windows startup](docs/screenshots/settings-dark.png)](docs/screenshots/settings-dark.png) | [![Light settings with scale, background color and Windows startup](docs/screenshots/settings-light.png)](docs/screenshots/settings-light.png) |
 
 Preview appearance changes immediately. Apply saves and closes. Cancel, Escape or closing the window restores the last saved state. Reset defaults stages factory values until Apply. Keep Settings opaque and interactive at all times. Scroll its content on short screens while keeping actions visible.
 
