@@ -44,6 +44,16 @@ Press **Refresh Codex** in its row once. The row then shows new figures or one o
 
 Figures with an asterisk are older values. Figures from an account that signed out or changed are removed.
 
+## When the widget is missing
+
+With Always on top on, the widget stays while Win+D shows the desktop. If something minimizes or hides it, it comes back by itself, up to three times in ten seconds. If its page crashes, the page is loaded again.
+
+Choose **Show widget** in the tray menu, or open the exe again, to bring it back by hand. Position, scale, click-through and Always on top stay as they are.
+
+Peeking at the desktop (Win+comma) still hides the widget until the peek ends.
+
+`%APPDATA%\Quota Deck\window-log.json` keeps the last 60 events of the widget window, such as minimized or crashed, with its position. It holds nothing about other windows, accounts or quotas.
+
 ## Start with Windows
 
 The switch is in Settings and works only in the packaged app. It adds one entry named `Quota Deck` for the current user. Windows keeps the setting, so turning the entry off in the Windows startup list shows here too.

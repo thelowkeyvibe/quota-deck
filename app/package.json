@@ -1,7 +1,7 @@
 {
   "name": "quota-deck",
   "productName": "Quota Deck",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "Desktop widget that compares 5-hour and weekly allowances across AI coding agents",
   "main": "src/main/index.js",

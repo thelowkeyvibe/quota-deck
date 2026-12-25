@@ -29,6 +29,7 @@ function buildMenuTemplate({ settings, groups, refreshing, actions }) {
 
   return [
     { label: 'Restore mouse input', enabled: settings.clickThrough, click: actions.restoreMouse },
+    { label: 'Show widget', click: actions.showWidget },
     { type: 'separator' },
     layoutItem('Standard', 'standard'),
     layoutItem('Compact', 'compact'),

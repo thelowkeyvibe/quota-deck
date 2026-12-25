@@ -44,14 +44,14 @@ Preview appearance changes immediately. Apply saves and closes. Cancel, Escape o
 | Background opacity | 0–100%, default 85%. Affects only the panel surface. |
 | Window opacity | 20–100%, default 100%. Multiplies the entire widget including text. Sliders support 1% keyboard steps and 5% page steps. |
 | Scale | 50–150% in steps of 10, default 100%. The tray menu offers the same list. A preview resizes the widget without saving its position. |
-| Always on top | On by default. Applies only to the widget. |
+| Always on top | On by default. Applies only to the widget. While on, the widget stays through Show desktop (Win+D), cannot be minimized and comes back if something hides it. While off, Windows decides. |
 | Snap to screen edges | On by default. Rules below. |
 | Click-through | Off by default. Enable only after Apply. Pass input through the widget. Keep Restore mouse input first in the tray menu. Disable this feature if the tray is unavailable. |
 | Fade in on hover | On by default. Raise both opacity values to 100% over 140 ms. Restore on exit. Suspend during click-through and honor reduced motion. |
 | Start with Windows | Off by default. Changes the Windows startup list only on Apply. Shows off when the entry was turned off in Windows or blocked by policy. |
 | Agent colors | Select a swatch to open a color picker with editable six-digit HEX, live preview and per-agent reset. Reject invalid input. Defaults Codex #539BFF, Claude Code #F18C62, Antigravity #AE8AFF. |
 
-Tray menu also offers Standard / Compact, Settings, Lock position, Scale (50–150%), visible agents, Refresh, Reset position and Quit. Keep at least one agent visible. Persist preferences per Windows user.
+Tray menu also offers Standard / Compact, Settings, Lock position, Scale (50–150%), visible agents, Show widget, Refresh, Reset position and Quit. Show widget repairs a missing widget without changing a valid position, any setting or the keyboard focus. Keep at least one agent visible. Persist preferences per Windows user.
 
 ### Edge snapping
 
@@ -83,5 +83,6 @@ Show an em dash for unsupported windows, an ellipsis while loading, Sign in for 
 - [ ] Switch 18% remaining to 82% used. Keep the red warning and mirror a 45% tick to 55%.
 - [ ] Change model group and restart. Both windows retain the same selected group.
 - [ ] Check all corners, taskbar positions, Shift bypass, mixed DPI and monitor removal at 100%, 150% and 200% display scaling.
+- [ ] With Always on top on, press Win+D twice, then press it once and open another app. The widget stays in place each time.
 - [ ] Recover from click-through using only the tray. Confirm that Cancel restores colors and opacity.
 - [ ] Tab through the footer in visual order and activate each icon using Enter or Space.

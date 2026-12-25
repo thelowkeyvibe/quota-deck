@@ -17,6 +17,7 @@ const { createSettingsState } = require('./settings-state');
 const { openSettingsWindow } = require('./settings-window');
 const { createTray } = require('./tray');
 const { createWidgetWindow, ON_TOP_LEVEL } = require('./widget-window');
+const { createWindowLog } = require('./window-log');
 
 const MINUTE_MS = 60_000;
 const TRAY_KEYS = ['layout', 'locked', 'scale', 'visible', 'antigravityGroup'];
@@ -87,6 +88,7 @@ function createActions({ state, quotas, getWidget, render, antigravityFile }) {
       getWidget().keepOnTop();
       render();
     },
+    showWidget: () => getWidget().reveal('show-widget'),
     copyAntigravityCommand: () => clipboard.writeText(buildCommand(antigravityFile)),
     refresh: () => quotas.refresh(),
     refreshCodex: () => quotas.refresh(['codex']),
@@ -160,14 +162,14 @@ function followSystem({ widget, quotas }) {
     }),
   );
   ['resume', 'unlock-screen'].forEach((event) => powerMonitor.on(event, () => {
-    widget.keepOnTop();
+    widget.checkVisible(event);
     quotas.refreshAutomatically();
   }));
-  app.on('second-instance', () => {
-    widget.window.showInactive();
-    widget.keepOnTop();
+  app.on('second-instance', () => widget.reveal('run-again'));
+  app.on('before-quit', () => {
+    widget.stop();
+    quotas.stop();
   });
-  app.on('before-quit', () => quotas.stop());
   widget.window.on('closed', () => app.quit());
 }
 
@@ -208,10 +210,13 @@ function startApp() {
     getShown: () => state.shown,
     previousScale: state.previousScale,
     onMoved: (placement) => state.save(placement, ['position', 'snapEdges']),
-    onRaised: () => {
+    onRaised: (onTop) => {
       const settingsWindow = actions.getSettingsWindow();
-      if (settingsWindow?.isVisible() && !settingsWindow.isMinimized()) settingsWindow.setAlwaysOnTop(true, ON_TOP_LEVEL);
+      if (!settingsWindow?.isVisible() || settingsWindow.isMinimized()) return;
+      settingsWindow.setAlwaysOnTop(true, ON_TOP_LEVEL);
+      if (!onTop) settingsWindow.setAlwaysOnTop(false);
     },
+    log: createWindowLog({ file: path.join(app.getPath('userData'), 'window-log.json'), onError: logError }),
   });
 
   connectWidget({ widget, actions, render, menus });

@@ -4,11 +4,15 @@ const path = require('node:path');
 const { BrowserWindow, screen } = require('electron');
 const { snapRect, resizeRect, placeRect, cornerOf, overlaps, displayAt, centerOf } = require('../core/snap');
 const { widgetSize } = require('../core/view-model');
+const { findProblem, createLimit, isBlank } = require('../core/window-health');
 
 const RENDERER = path.join(__dirname, '..', 'renderer');
 const DEFAULT_MARGIN = 24;
 const NO_EDGES = Object.freeze({ x: null, y: null });
 const RECOVERY_PAUSE_MS = 1000;
+const RECOVERY_LIMIT = Object.freeze({ times: 3, withinMs: 10_000 });
+const CAPTURE_TIMEOUT_MS = 1000;
+const WM_SHOWWINDOW = 0x0018;
 
 /**
  * Electron's default level places the window directly behind the taskbar. The taskbar stops being
@@ -49,13 +53,20 @@ function initialPlacement(settings, previousScale) {
  * Owns the widget window: size, position, dragging and snapping. `onMoved` saves the position.
  * `base` is the saved rectangle. `shown` differs from it only while Settings previews a scale.
  */
-function createWidgetWindow({ getSettings, getShown, previousScale, onMoved, onRaised }) {
+function createWidgetWindow({ getSettings, getShown, previousScale, onMoved, onRaised, log }) {
   const initial = initialPlacement(getSettings(), previousScale);
   let base = initial.bounds;
   let shown = base;
   let corner = cornerOf(base, areaOf(base)); // Kept while the size changes, so toggling never drifts.
   let drag = null;
   let recoveredAt = 0;
+  let rendererGone = false;
+  let unresponsive = false;
+  let stopped = false;
+  let checking = false;
+  let showAfterLoad = false;
+  const mayReveal = createLimit(RECOVERY_LIMIT);
+  const mayReload = createLimit(RECOVERY_LIMIT);
   const window = new BrowserWindow({
     ...base,
     title: 'Quota Deck',
@@ -86,6 +97,7 @@ function createWidgetWindow({ getSettings, getShown, previousScale, onMoved, onR
 
   /** Takes over a move made by Windows. One DIP is only rounding at fractional display scales. */
   const adoptMove = () => {
+    if (window.isMinimized()) return; // Windows then reports where the minimized window is parked.
     const { x, y } = window.getBounds();
     if (Math.abs(x - shown.x) <= 1 && Math.abs(y - shown.y) <= 1) return;
     shown = { ...shown, x, y };
@@ -150,20 +162,133 @@ function createWidgetWindow({ getSettings, getShown, previousScale, onMoved, onR
   const keepOnTop = () => {
     if (window.isDestroyed() || !getSettings().alwaysOnTop) return;
     window.setAlwaysOnTop(true, ON_TOP_LEVEL);
-    onRaised();
+    onRaised(true);
   };
 
   const applyBehavior = () => {
     const { alwaysOnTop, clickThrough } = getSettings();
     window.setAlwaysOnTop(alwaysOnTop, alwaysOnTop ? ON_TOP_LEVEL : 'normal');
+    window.setMinimizable(!alwaysOnTop); // There is no taskbar button to bring it back with.
     window.setIgnoreMouseEvents(clickThrough);
-    if (alwaysOnTop) onRaised();
+    if (alwaysOnTop) onRaised(true);
   };
 
   const restorePlacement = () => place(savedPlacement(getSettings()));
   const resetPosition = () => place(defaultPlacement(widgetSize(getSettings())));
 
+  const readState = () => {
+    const bounds = window.getBounds();
+    const { alwaysOnTop, clickThrough } = getSettings();
+    return {
+      visible: window.isVisible(), minimized: window.isMinimized(), onTop: window.isAlwaysOnTop(), wantsOnTop: alwaysOnTop,
+      onScreen: screen.getAllDisplays().some((display) => overlaps(shown, display.workArea)),
+      opacity: window.getOpacity(), clickThrough, rendererGone, unresponsive, bounds,
+    };
+  };
+
+  /** Records the state as it is, before anything repairs it. */
+  const note = (event, options) => {
+    const state = readState();
+    const problem = findProblem(state);
+    log.add({ event, problem, ...state }, options);
+    return problem;
+  };
+
+  /** Loads the page again. A visible window would take the keyboard focus, so it is hidden meanwhile. */
+  const reload = (showAfter = showAfterLoad || (window.isVisible() && !window.isMinimized())) => {
+    drag = null;
+    showAfterLoad = showAfter;
+    if (showAfter) window.hide();
+    window.webContents.reload();
+  };
+
+  /** Raises the widget once without turning on Always on top. */
+  const raiseOnce = () => {
+    window.setAlwaysOnTop(true, ON_TOP_LEVEL);
+    window.setAlwaysOnTop(false);
+    onRaised(false);
+  };
+
+  /** Repairs only what is wrong. Never focuses the widget or changes a valid position. */
+  const repair = (problem) => {
+    if (problem === 'renderer-gone') reload(true);
+    if (problem === 'unresponsive') window.webContents.forcefullyCrashRenderer(); // Its exit reloads the page.
+    if (!showAfterLoad && (window.isMinimized() || !window.isVisible())) window.showInactive();
+    if (!readState().onScreen) restorePlacement();
+    window.webContents.invalidate();
+  };
+
+  /** A window can look healthy to Windows while its page draws nothing. */
+  const reloadIfBlank = async () => {
+    const timeout = new Promise((resolve) => { setTimeout(resolve, CAPTURE_TIMEOUT_MS, null); });
+    const image = await Promise.race([window.webContents.capturePage().catch(() => null), timeout]);
+    if (stopped || window.isDestroyed() || !image || image.isEmpty() || !isBlank(image.toBitmap())) return;
+    note('blank-page', { save: true });
+    reload();
+  };
+
+  /** Brings the widget back because someone asked for it. */
+  const reveal = (event) => {
+    if (stopped || window.isDestroyed()) return;
+    const problem = note(event, { save: true });
+    repair(problem);
+    if (getSettings().alwaysOnTop) keepOnTop();
+    else raiseOnce();
+    if (problem !== 'renderer-gone' && problem !== 'unresponsive') reloadIfBlank();
+  };
+
+  /** After waking or unlocking. With Always on top off, Windows decides what is visible. */
+  const checkVisible = (event) => {
+    if (stopped || window.isDestroyed()) return;
+    const problem = note(event);
+    if (!getSettings().alwaysOnTop) return;
+    repair(problem);
+    keepOnTop();
+  };
+
+  const stop = () => { stopped = true; };
+
+  /** One disappearance can be reported twice, so it is handled once, after Windows is done with it. */
+  const onDisappeared = (event) => {
+    if (stopped || checking || showAfterLoad) return;
+    checking = true;
+    setImmediate(() => {
+      checking = false;
+      if (stopped || window.isDestroyed()) return;
+      if (window.isVisible() && !window.isMinimized()) return;
+      note(event, { save: true });
+      if (!getSettings().alwaysOnTop || !mayReveal()) return;
+      window.showInactive();
+      keepOnTop();
+    });
+  };
+
+  ['minimize', 'hide'].forEach((event) => window.on(event, () => onDisappeared(event)));
+  // Electron sends no hide event when another program hides the window.
+  window.hookWindowMessage(WM_SHOWWINDOW, (shows) => { if (shows.readUInt32LE(0) === 0) onDisappeared('hide'); });
+  ['show', 'restore'].forEach((event) => window.on(event, () => note(event)));
+  window.on('unresponsive', () => {
+    unresponsive = true;
+    note('unresponsive', { save: true });
+  });
+  window.on('responsive', () => { unresponsive = false; });
+  window.webContents.on('did-finish-load', () => {
+    rendererGone = false;
+    unresponsive = false;
+    if (!showAfterLoad) return;
+    showAfterLoad = false;
+    window.showInactive();
+    keepOnTop();
+  });
+  window.webContents.on('render-process-gone', (_event, { reason }) => {
+    if (stopped) return;
+    rendererGone = true;
+    note(`renderer-gone: ${reason}`, { save: true });
+    if (mayReload()) setImmediate(() => { if (!stopped && !window.isDestroyed()) reload(); });
+  });
+  window.on('close', stop);
   window.on('always-on-top-changed', (_event, onTop) => {
+    if (!onTop && getSettings().alwaysOnTop && !stopped) note('lost-on-top', { save: true });
     // The pause stops an endless contest with another program that keeps removing the flag.
     if (onTop || !getSettings().alwaysOnTop || Date.now() - recoveredAt < RECOVERY_PAUSE_MS) return;
     recoveredAt = Date.now();
@@ -173,7 +298,10 @@ function createWidgetWindow({ getSettings, getShown, previousScale, onMoved, onR
   window.loadFile(path.join(RENDERER, 'widget.html'));
   applyBehavior();
   if (previousScale) save(initial.snapEdges);
-  return { window, applySize, applyBehavior, keepOnTop, startDrag, moveDrag, endDrag, restorePlacement, resetPosition };
+  return {
+    window, applySize, applyBehavior, keepOnTop, reveal, checkVisible, stop,
+    startDrag, moveDrag, endDrag, restorePlacement, resetPosition,
+  };
 }
 
 module.exports = { createWidgetWindow, areaOf, ON_TOP_LEVEL };

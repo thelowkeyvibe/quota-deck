@@ -321,11 +321,14 @@ async function checkScales(session) {
         const size = [Math.round((w * scale) / 100), Math.round(((chrome + row * rows) * scale) / 100)];
         await until(() => sizeIs(bounds, ...size), label);
         await until(() => widget.evaluate((zoom) => Number(document.body.style.zoom) === zoom, scale / 100), `${label} zoom`);
-        const gap = await widget.evaluate(() => {
+        const measure = () => widget.evaluate(() => {
           const box = document.getElementById('panel').getBoundingClientRect();
           return [box.width - window.innerWidth, box.height - window.innerHeight, document.documentElement.scrollWidth - window.innerWidth];
         });
-        assert.ok(gap.every((value) => Math.abs(value) <= 1 + tolerance), `${label} fills the window: ${gap}`);
+        let gap = [];
+        // The page hears about its new size a moment after the window has it.
+        await until(async () => { gap = await measure(); return gap.every((value) => Math.abs(value) <= 1 + tolerance); }, `${label} fills the window`)
+          .catch((error) => { throw new Error(`${error.message}: ${gap}`); });
         for (const [right, bottom] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
           const x = right ? area.x + area.width - size[0] : area.x;
           const y = bottom ? area.y + area.height - size[1] : area.y;
@@ -476,6 +479,74 @@ async function checkOnTop({ app, settings }) {
   assert.equal(await onTop(), true);
 }
 
+async function checkRecovery(session) {
+  const { app, bounds, menu, settings } = session;
+  const act = (name) => app.evaluate(({ BrowserWindow }, method) => { BrowserWindow.getAllWindows().find((w) => w.getTitle() === 'Quota Deck')[method](); }, name);
+  const state = () => app.evaluate(({ BrowserWindow }) => {
+    const window = BrowserWindow.getAllWindows().find((w) => w.getTitle() === 'Quota Deck');
+    return { shown: window.isVisible() && !window.isMinimized(), onTop: window.isAlwaysOnTop(), minimizable: window.isMinimizable() };
+  });
+  const isBack = async () => { const { shown, onTop } = await state(); return shown && onTop; };
+  const start = await bounds();
+  const before = JSON.stringify(saved());
+  assert.equal((await state()).minimizable, false, 'an on-top widget cannot be minimized');
+  for (const way of ['minimize', 'hide']) {
+    await act(way);
+    await until(isBack, `comes back after ${way}`);
+    assert.ok(sameBox(await bounds(), start), `same place after ${way}`);
+  }
+  for (let i = 0; i < 4; i += 1) { await act('hide'); await pause(60); }
+  assert.equal((await state()).shown, false, 'an endless contest is given up');
+  await menu('Show widget');
+  await until(isBack, 'Show widget brings it back');
+  await act('hide');
+  await app.evaluate(({ app: electronApp }) => { electronApp.emit('second-instance'); });
+  await until(isBack, 'running it again brings it back');
+  assert.ok(sameBox(await bounds(), start));
+  assert.equal(JSON.stringify(saved()), before, 'recovery changes no setting');
+  const log = JSON.parse(fs.readFileSync(path.join(profile, 'window-log.json'), 'utf8'));
+  assert.ok(log.some((entry) => entry.event === 'show-widget' && entry.problem === 'hidden'), 'the state is recorded before the repair');
+
+  const setSwitch = async () => {
+    const page = await settings();
+    await page.locator('[name="alwaysOnTop"]').click();
+    await closes(page, () => page.locator('#apply').click());
+  };
+  await setSwitch();
+  assert.equal((await state()).minimizable, true, 'turning it off restores the original window');
+  await act('minimize');
+  await pause(200);
+  assert.equal((await state()).shown, false, 'left to Windows when turned off');
+  await menu('Show widget');
+  await until(async () => (await state()).shown, 'Show widget works when turned off');
+  assert.equal((await state()).onTop, false, 'and stays off');
+  await act('showInactive');
+  await setSwitch();
+}
+
+/** Last in its session, because Playwright cannot use a page that crashed. */
+async function checkCrashedPage({ app, bounds }) {
+  const start = await bounds();
+  // A page that is just being replaced rejects the question, which means not yet.
+  const rows = () => app.evaluate(async ({ BrowserWindow }) => {
+    const { webContents } = BrowserWindow.getAllWindows()[0];
+    if (webContents.isCrashed() || webContents.isLoading()) return 0;
+    return webContents.executeJavaScript("document.querySelectorAll('.row').length");
+  }).catch(() => 0);
+  await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0].webContents.forcefullyCrashRenderer(); });
+  const isShown = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible());
+  await until(async () => await rows() === 3 && await isShown(), 'the page is loaded again');
+  await app.evaluate(({ BrowserWindow }) => {
+    const { webContents } = BrowserWindow.getAllWindows()[0];
+    globalThis.crashes = 0;
+    webContents.on('render-process-gone', () => { globalThis.crashes += 1; });
+    webContents.once('dom-ready', () => setImmediate(() => webContents.forcefullyCrashRenderer()));
+    webContents.forcefullyCrashRenderer();
+  });
+  await until(async () => await app.evaluate(() => globalThis.crashes) === 2 && await rows() === 3 && await isShown(), 'survives a crash while loading');
+  assert.ok(sameBox(await bounds(), start));
+}
+
 async function checkSmallScreen({ app, settings }) {
   await app.evaluate(({ screen }) => {
     globalThis.realDisplays = screen.getAllDisplays;
@@ -509,7 +580,7 @@ async function main() {
   try {
     for (const check of [
       checkWidget, checkMenu, checkCodexRefresh, checkDragging, checkDoubleClick, checkScales,
-      checkScalePreview, checkSettings, checkStartup, checkOnTop, checkSmallScreen, checkBackground,
+      checkScalePreview, checkSettings, checkStartup, checkOnTop, checkRecovery, checkSmallScreen, checkBackground,
     ]) {
       await check(session);
       console.log(`ok ${check.name}`);
@@ -521,6 +592,8 @@ async function main() {
     console.log('ok restart');
     await checkLostMonitor(session);
     console.log('ok checkLostMonitor');
+    await checkCrashedPage(session);
+    console.log('ok checkCrashedPage');
     assert.deepEqual(errors, []);
   } finally {
     await session.app.close();

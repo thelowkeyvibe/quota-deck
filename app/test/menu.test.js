@@ -19,6 +19,13 @@ test('restore mouse input is always first and active only during click-through',
   assert.deepEqual(changes, ['restore']);
 });
 
+test('the tray can bring a missing widget back', () => {
+  let shown = 0;
+  const { item } = build({}, { actions: { showWidget: () => { shown += 1; } } });
+  item('Show widget').click();
+  assert.equal(shown, 1);
+});
+
 test('the last visible agent cannot be hidden', () => {
   const agents = build({ visible: ['claude'] }).item('Visible agents').submenu;
   assert.deepEqual(agents.map((entry) => [entry.checked, entry.enabled]), [[false, true], [true, false], [false, true]]);
